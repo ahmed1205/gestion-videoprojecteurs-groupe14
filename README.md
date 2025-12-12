@@ -127,11 +127,11 @@ app/
 ```bash
 POST /api/projectors
 {
-  "name": "Projecteur Salle A101",
-  "ip_address": "192.168.1.100",
-  "port": 4352,
-  "password": "secret",
-  "location": "Salle A101"
+  "name": "",
+  "ip_address": "",
+  "port": ,
+  "password": "",
+  "location": ""
 }
 ```
 

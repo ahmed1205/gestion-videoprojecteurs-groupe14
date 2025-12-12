@@ -12,13 +12,17 @@ use Illuminate\Support\Collection;
 class ProjectorService
 {
     /**
-     * Get PJLink client for a projector
+     * Get protocol client for a projector
      */
-    private function getClient(Projector $projector): PJLinkClient
+    private function getClient(Projector $projector): ProjectorProtocolClient
     {
-        return new PJLinkClient(
+        $protocol = $projector->protocol ?? 'http';
+        $port = $projector->port ?? ($protocol === 'http' ? 80 : 9999);
+        
+        return new ProjectorProtocolClient(
             $projector->ip_address,
-            $projector->port ?? 4352,
+            $port,
+            $protocol,
             $projector->password
         );
     }
@@ -26,10 +30,19 @@ class ProjectorService
     /**
      * Test connection to a projector
      */
-    public function testConnection(string $ipAddress, ?int $port = null, ?string $password = null): array
+    public function testConnection(string $ipAddress, ?int $port = null, ?string $protocol = 'http', ?string $password = null): array
     {
         try {
-            $client = new PJLinkClient($ipAddress, $port ?? 4352, $password);
+            $port = $port ?? ($protocol === 'http' ? 80 : 9999);
+            $client = new ProjectorProtocolClient($ipAddress, $port, $protocol, $password);
+            
+            if (!$client->testConnection()) {
+                return [
+                    'success' => false,
+                    'message' => 'Unable to connect to projector',
+                ];
+            }
+            
             $info = $client->getProjectorInfo();
             
             return [
@@ -102,13 +115,13 @@ class ProjectorService
     {
         try {
             $client = $this->getClient($projector);
-            $powerStatus = $client->getPowerStatus();
+            $status = $client->getStatus();
             
-            $projector->update(['last_status' => $powerStatus['status']]);
+            $projector->update(['last_status' => $status['power']]);
             
             return [
                 'success' => true,
-                'data' => $powerStatus,
+                'data' => $status,
             ];
         } catch (Exception $e) {
             return [
@@ -131,7 +144,7 @@ class ProjectorService
             $projector->update([
                 'manufacturer' => $info['manufacturer'] ?? $projector->manufacturer,
                 'model' => $info['model'] ?? $projector->model,
-                'last_status' => $info['power']['status'] ?? $projector->last_status,
+                'last_status' => $info['power_status'] ?? $projector->last_status,
             ]);
             
             return [
@@ -149,36 +162,15 @@ class ProjectorService
     /**
      * Set input source
      */
-    public function setInput(Projector $projector, string $inputType, int $inputNumber): array
+    public function setInput(Projector $projector, string $input): array
     {
         try {
             $client = $this->getClient($projector);
-            $success = $client->setInput($inputType, $inputNumber);
+            $success = $client->setInput($input);
             
             return [
                 'success' => $success,
                 'message' => $success ? 'Input changed successfully' : 'Failed to change input',
-            ];
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
-     * Get current input
-     */
-    public function getInput(Projector $projector): array
-    {
-        try {
-            $client = $this->getClient($projector);
-            $input = $client->getInput();
-            
-            return [
-                'success' => true,
-                'data' => $input,
             ];
         } catch (Exception $e) {
             return [
@@ -195,74 +187,11 @@ class ProjectorService
     {
         try {
             $client = $this->getClient($projector);
-            $success = $client->muteVideo($mute);
+            $success = $client->setMute($mute);
             
             return [
                 'success' => $success,
                 'message' => $success ? ($mute ? 'Video muted' : 'Video unmuted') : 'Failed to change mute status',
-            ];
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
-     * Get lamp status
-     */
-    public function getLampStatus(Projector $projector): array
-    {
-        try {
-            $client = $this->getClient($projector);
-            $lamps = $client->getLampStatus();
-            
-            return [
-                'success' => true,
-                'data' => $lamps,
-            ];
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
-     * Get error status
-     */
-    public function getErrorStatus(Projector $projector): array
-    {
-        try {
-            $client = $this->getClient($projector);
-            $errors = $client->getErrorStatus();
-            
-            return [
-                'success' => true,
-                'data' => $errors,
-            ];
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ];
-        }
-    }
-
-    /**
-     * Get available inputs
-     */
-    public function getAvailableInputs(Projector $projector): array
-    {
-        try {
-            $client = $this->getClient($projector);
-            $inputs = $client->getInputList();
-            
-            return [
-                'success' => true,
-                'data' => $inputs,
             ];
         } catch (Exception $e) {
             return [
@@ -313,7 +242,7 @@ class ProjectorService
                 'name' => $info['name'] ?? $projector->name,
                 'manufacturer' => $info['manufacturer'] ?? $projector->manufacturer,
                 'model' => $info['model'] ?? $projector->model,
-                'last_status' => $info['power']['status'] ?? $projector->last_status,
+                'last_status' => $info['power_status'] ?? $projector->last_status,
             ]);
             
             return [

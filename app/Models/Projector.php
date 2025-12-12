@@ -13,6 +13,7 @@ class Projector extends Model
         'name',
         'ip_address',
         'port',
+        'protocol',
         'password',
         'location',
         'manufacturer',
