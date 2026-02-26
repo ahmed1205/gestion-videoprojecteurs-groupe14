@@ -48,13 +48,44 @@ class ProjectorController extends Controller
     }
 
     /**
-     * Get a single projector
+     * Get a single projector with detailed information
+     * Automatically fetches real-time data from the device
      */
     public function show(Projector $projector): JsonResponse
     {
+        // Get real-time information from the device
+        $liveInfo = $this->projectorService->getInfo($projector);
+        $status = $this->projectorService->getStatus($projector);
+        $lampStatus = $this->projectorService->getLampStatus($projector);
+        $errorStatus = $this->projectorService->getErrorStatus($projector);
+
+        // Merge database info with live data
+        $detailedData = [
+            'id' => $projector->id,
+            'name' => $projector->name,
+            'ip_address' => $projector->ip_address,
+            'port' => $projector->port,
+            'location' => $projector->location,
+            'manufacturer' => $projector->manufacturer,
+            'model' => $projector->model,
+            'is_active' => $projector->is_active,
+            'created_at' => $projector->created_at,
+            'updated_at' => $projector->updated_at,
+            
+            // Live data
+            'live_status' => $status['success'] ? $status['data'] : null,
+            'live_info' => $liveInfo['success'] ? $liveInfo['data'] : null,
+            'lamp_status' => $lampStatus['success'] ? $lampStatus['data'] : null,
+            'error_status' => $errorStatus['success'] ? $errorStatus['data'] : null,
+            
+            // Connection status
+            'is_online' => $status['success'],
+            'last_check' => now()->toIso8601String(),
+        ];
+
         return response()->json([
             'success' => true,
-            'data' => $projector,
+            'data' => $detailedData,
         ]);
     }
 
